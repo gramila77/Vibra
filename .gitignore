@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.spec
+!Vibra.spec
+.venv/
+build/
+dist/
+logs/
+config.json
+backups/
+PySide6/
+shiboken6/
+*.dist-info/

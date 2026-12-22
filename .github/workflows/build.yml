@@ -1,0 +1,61 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+      - run: python main.py --self-test
+      - run: .\build.bat
+      - name: Test packaged EXE and compute SHA-256
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath '.\dist\Vibra.exe' -ArgumentList '--self-test' -PassThru -WindowStyle Hidden
+          if (-not $p.WaitForExit(60000)) { throw "Vibra test timed out" }
+          if ($p.ExitCode -ne 0) { throw "Vibra failed ($($p.ExitCode))" }
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath 'dist/Vibra.exe').Hash.ToLowerInvariant()
+          "$hash  Vibra.exe" | Set-Content -Encoding ascii 'dist/SHA256SUMS.txt'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vibra
+          path: |
+            dist/Vibra.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Vibra
+      - name: Publish tested Windows build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$TAG" Vibra.exe SHA256SUMS.txt --verify-tag --title "Vibra $TAG" --notes "Скачайте **Vibra.exe** для Windows x64. Установка не нужна.
+
+          Автопереключение NVIDIA Digital Vibrance рассчитано на основной **AOCB515**. При запуске CS2 — 100%, после выхода — 60%. Второй SKG2722 доступен только для чтения.
+
+          Профили CS2 и глобальные настройки NVIDIA применяются вручную с резервным копированием. EXE без цифровой подписи. Если Windows блокирует его, см. запуск из исходников и лицензии зависимостей в [README](https://github.com/$GH_REPO/tree/$TAG#readme)."

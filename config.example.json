@@ -1,0 +1,16 @@
+{
+  "auto": true,
+  "cs2": 100,
+  "desktop": 60,
+  "aoc_id": "",
+  "aoc_port": 0,
+  "locked_port": 0,
+  "locked_last": null,
+  "return_pending": false,
+  "preset": 0,
+  "cfg_folder": "",
+  "steam": "%ProgramFiles(x86)%\\Steam",
+  "autoexec": "%ProgramFiles(x86)%\\Steam\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo\\cfg\\autoexec.cfg",
+  "logs": "logs",
+  "backups": "backups"
+}
