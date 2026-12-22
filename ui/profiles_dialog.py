@@ -52,7 +52,9 @@ class Profiles(QDialog):
         self.mode = QComboBox()
         self.mode.addItems(MODES + ["Только CS2  ·  не менять NVIDIA"])
         driver.addWidget(self.mode,1)
-        driver.addWidget(button("Сравнить",self.compare))
+        compare = button("Сравнить",self.compare)
+        self.mode.currentIndexChanged.connect(lambda index: compare.setEnabled(index!=2))
+        driver.addWidget(compare)
         layout.addWidget(label("Для отката NVIDIA откройте «NVIDIA 3D» в главном окне.", "small"))
         row = box(row=True)
         layout.addLayout(row)
@@ -84,7 +86,7 @@ class Profiles(QDialog):
             self.add_folder(Path(path), True)
 
     def compare(self):
-        dlg = DriverDialog(self,self.base,self.mode.currentIndex()%2)
+        dlg = DriverDialog(self,self.base,self.mode.currentIndex())
         dlg.exec()
         if self.mode.currentIndex()!=2:
             self.mode.setCurrentIndex(dlg.mode.currentIndex())

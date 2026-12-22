@@ -1,5 +1,5 @@
 """Меняем только известные ключи. Копии сохраняются перед каждой записью."""
-import os
+import hashlib
 from pathlib import Path
 import re
 import time
@@ -83,7 +83,6 @@ def plan(folder, index, resolution):
 
 
 def backups(folder, base=BASE):
-    import hashlib
     label = hashlib.sha256(str(folder.resolve()).lower().encode()).hexdigest()[:20]
     return base / label
 
@@ -97,7 +96,8 @@ def commit(folder, changes, base=BASE, check=playing):
     for name, (old, _) in changes.items():
         atomic(backup / name, old)
     # Незавершённое применение не должно заслонять последнюю успешную копию.
-    save(backup / "pending.json", list(changes))
+    save(backup / "pending.json", {name: hashlib.sha256(old).hexdigest()
+                                   for name,(old,_) in changes.items()})
     done = []
     try:
         for name, (old, new) in changes.items():
@@ -120,10 +120,19 @@ def undo_plan(folder, base=BASE):
     if not latest:
         raise ValueError("Нет резервной копии для этой папки.")
     result = {}
-    for name in load(latest, []):
+    files = load(latest, [])
+    # Старые версии сохраняли список без контрольных сумм.
+    if not isinstance(files,(list,dict)) or not files:
+        raise ValueError("Повреждено описание резервной копии CS2.")
+    for name in files:
         if name not in (VIDEO, MACHINE):
             raise ValueError("Некорректная резервная копия.")
-        result[name] = ((folder/name).read_bytes(), (latest.parent/name).read_bytes())
+        original = (latest.parent/name).read_bytes()
+        if isinstance(files,dict) and hashlib.sha256(original).hexdigest()!=files[name]:
+            raise ValueError(f"Файл {name} в копии повреждён. Восстановление отменено.")
+        current = (folder/name).read_bytes()
+        if current != original:
+            result[name] = (current,original)
     return result
 
 

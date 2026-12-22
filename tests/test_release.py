@@ -125,3 +125,21 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(len(delta),2)
             width = profiles.PRESETS[i][1]
             self.assertIn(f'"setting.defaultres"\t"{width}"'.encode(),delta[profiles.VIDEO][1])
+
+    def test_damaged_backup(self):
+        name = profiles.VIDEO
+        path = self.root/name
+        path.write_bytes(b"old")
+        backup = profiles.commit(self.root,{name:(b"old",b"new")},self.root,lambda:False)
+        (backup/name).write_bytes(b"corrupt")
+        with self.assertRaises(ValueError):
+            profiles.undo_plan(self.root,self.root)
+        self.assertEqual(path.read_bytes(),b"new")
+
+    def test_legacy_backup(self):
+        name = profiles.VIDEO
+        backup = profiles.backups(self.root,self.root)/"20261001"
+        config.save(backup/"files.json",[name])
+        (backup/name).write_bytes(b"old")
+        (self.root/name).write_bytes(b"new")
+        self.assertEqual(profiles.undo_plan(self.root,self.root),{name:(b"new",b"old")})
