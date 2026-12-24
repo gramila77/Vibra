@@ -131,7 +131,7 @@ class Nvidia:
     def set(self, screen, percent):
         # Повторно проверяем модель, основной экран, физический выход и отсутствие клонирования.
         if not eligible(screen) or screen not in self.screens():
-            raise RuntimeError("Запись запрещена. Проверьте подключение основного AOC.")
+            raise RuntimeError("Запись запрещена. Проверьте подключение основного дисплея.")
         other = DisplayDevice(C.sizeof(DisplayDevice))
         if enum_device(screen.device, 1, C.byref(other), 1):
             raise RuntimeError("Обнаружены дублированные экраны. Включите расширение рабочего стола.")
@@ -149,9 +149,8 @@ class Nvidia:
 
 
 def eligible(screen):
-    # Запрет SKG действует независимо от настроек. Сверяем также с путём PnP.
-    return (screen.primary and screen.name == "AOCB515" and screen.port > 0
-            and "#AOCB515#" in screen.key.upper() and "SKG2722" not in screen.key.upper())
+    return bool(screen.primary and screen.port and screen.key and screen.name
+                and f"#{screen.name.upper()}#" in screen.key.upper())
 
 
 def resolve(screens, config):

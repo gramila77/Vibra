@@ -1,5 +1,5 @@
 """Общие элементы интерфейса и палитра."""
-from PySide6.QtCore import Qt, QSize, QRectF, QPointF
+from PySide6.QtCore import Qt, QSize, QRectF, QPointF, QVariantAnimation, QEasingCurve
 from PySide6.QtGui import QPainter, QPainterPath, QColor, QPen, QPixmap, QIcon
 from PySide6.QtWidgets import (QFrame, QLabel, QPushButton, QAbstractButton,
                                  QHBoxLayout, QVBoxLayout)
@@ -22,6 +22,9 @@ QLabel#chip {font-size:13px;font-weight:600;color:#b1e287;background:#263f2a;bor
 QLabel#notice {color:#f4c278; font-size:13px;}
 QPushButton, QComboBox {background:#202c25; color:#e4ede7; border:1px solid #34453a;
  border-radius:10px; padding: 8px 14px; min-height:20px; font-weight:600;}
+QPushButton#tab {background:#151f19;color:#afc3b4;border-color:#26372c;}
+QPushButton#tab:checked {background:#2b452e;color:#b9ed87;border-color:#598449;}
+QPushButton#tab:hover {border-color:#9bca74;}
 QPushButton:hover, QComboBox:hover {background:#2b3b31; border-color:#4b6552;}
 QPushButton:pressed {background:#19261e;}
 QPushButton#primary {background:#99cf63; color:#10200c; border-color:#99cf63;}
@@ -121,8 +124,23 @@ class Switch(QAbstractButton):
         self.setAccessibleName(name)
         self.setCheckable(True)
         self.setChecked(checked)
+        self.position = float(checked)
+        self.motion = QVariantAnimation(self,duration=165)
+        self.motion.setEasingCurve(QEasingCurve.OutCubic)
+        self.motion.valueChanged.connect(self.move_knob)
+        self.toggled.connect(self.slide)
         self.setFixedSize(66,38) if big else self.setFixedSize(46,27)
         self.setCursor(Qt.PointingHandCursor)
+
+    def slide(self,on):
+        self.motion.stop()
+        self.motion.setStartValue(self.position)
+        self.motion.setEndValue(float(on))
+        self.motion.start()
+
+    def move_knob(self,x):
+        self.position = x
+        self.update()
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -133,7 +151,7 @@ class Switch(QAbstractButton):
         p.drawRoundedRect(QRectF(self.rect()).adjusted(1,1,-1,-1),r-1,r-1)
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#152510" if self.isChecked() else "#dae4de"))
-        p.drawEllipse(QPointF(self.width()-r if self.isChecked() else r,r),r-5,r-5)
+        p.drawEllipse(QPointF(r+(self.width()-2*r)*self.position,r),r-5,r-5)
         p.end()
 
 

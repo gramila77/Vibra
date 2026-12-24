@@ -10,8 +10,8 @@ from core import profiles, monitor_watcher as processes
 from core.config import DEFAULTS, save, load
 from core.nvidia_controller import Nvidia, Screen, resolve, Level, eligible
 
-A = Screen("MONITOR#AOCB515#001", "DISPLAY2", "AOCB515", True, 512)
-B = Screen("MONITOR#SKG2722#002", "DISPLAY1", "SKG2722", False, 8192)
+A = Screen("MONITOR#ABC1234#001", "DISPLAY2", "ABC1234", True, 512)
+B = Screen("MONITOR#XYZ9876#002", "DISPLAY1", "XYZ9876", False, 8192)
 
 
 class Fake:
@@ -53,7 +53,7 @@ class Tests(unittest.TestCase):
         self.assertIsNone(resolve([A,A],DEFAULTS))
 
     def test_driver_lock(self):
-        for screen in [B,replace(B,primary=True),replace(A,key=B.key)]:
+        for screen in [B,replace(B,port=0),replace(A,key=B.key)]:
             self.assertFalse(eligible(screen))
             with self.assertRaises(RuntimeError):
                 Nvidia.set(None,screen,100)

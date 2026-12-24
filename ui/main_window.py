@@ -1,10 +1,10 @@
 """Главное окно. Только Watcher решает, когда требуется менять цвет."""
 import logging
 import os
-from PySide6.QtCore import QTimer, QEvent, Qt
+from PySide6.QtCore import QTimer, QEvent, Qt, QPropertyAnimation
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (QMainWindow, QSystemTrayIcon, QMenu, QMessageBox,
-    QWidget, QFrame, QSlider, QApplication, QDialog, QComboBox)
+    QWidget, QFrame, QStackedWidget, QGraphicsOpacityEffect, QSlider, QApplication, QDialog, QComboBox)
 from core.nvidia_controller import Nvidia, resolve, eligible
 from core.monitor_watcher import Watcher, playing
 from core.config import save, FILE, ASSETS, DEFAULTS, startup, location
@@ -43,7 +43,7 @@ class Window(QMainWindow):
         central = QWidget()
         self.setCentralWidget(central)
         self.setMinimumWidth(686)
-        self.resize(732, 562)
+        self.resize(780, 644)
         outer = box(central, 14, 21)
         head = box(row=True, gap=12)
         outer.addLayout(head)
@@ -55,14 +55,27 @@ class Window(QMainWindow):
         self.status = label("Проверка подключения…","small")
         title.addWidget(self.status)
         head.addLayout(title,1)
-        head.addWidget(button("NVIDIA 3D",lambda:DriverDialog(self,location(self.data["backups"])).exec()))
-        head.addWidget(button("  Профили CS2", self.profiles, "tune"))
+        self.tabs = []
+        nav = box(row=True,gap=8)
+        outer.addLayout(nav)
+        for i,(name,sym) in enumerate([("Насыщенность","monitor"),("NVIDIA 3D","tune"),("CS2","aim")]):
+            btn = button("  "+name,lambda i=i:self.select(i),sym,"tab")
+            btn.setCheckable(True)
+            btn.setChecked(i==0)
+            nav.addWidget(btn,1)
+            self.tabs.append(btn)
         more = button("", self.more, "more", "square")
         more.setAccessibleName("Дополнительно")
         more.setToolTip("Мониторы, настройки и журнал")
         self.extra = more
         head.addWidget(more)
 
+        self.stack = QStackedWidget()
+        outer.addWidget(self.stack,1)
+        self.pages = [QWidget() for _ in self.tabs]
+        for page in self.pages:
+            self.stack.addWidget(page)
+        outer = box(self.pages[0],14)
         hero = Hero()
         outer.addWidget(hero)
         line = box(hero, 12, 22, True)
@@ -84,11 +97,13 @@ class Window(QMainWindow):
             row = box(row=True)
             v.addLayout(row)
             row.addWidget(icon("monitor", "#a2d96d" if active else "#87958d"))
-            row.addWidget(label("AOC" if active else "SKG2722","name"),1)
+            screen_name = label("Основной" if active else "Другие экраны","name")
+            row.addWidget(screen_name,1)
             if active:
                 self.live = label("Ожидание","chip")
                 row.addWidget(self.live)
-                self.aoc = label("Основной дисплей  ·  AOCB515","small")
+                self.primary_name = screen_name
+                self.aoc = label("Ожидание дисплея","small")
                 v.addWidget(self.aoc)
                 v.addStretch(1)
                 self.game_slider = self.slider(v, "В CS2", "cs2")
@@ -97,6 +112,8 @@ class Window(QMainWindow):
                 v.addStretch(1)
             else:
                 row.addWidget(icon("lock","#98a69d",21))
+                self.other_name = screen_name
+                self.other_card = card
                 self.skg = label("Только чтение","small")
                 v.addWidget(self.skg)
                 v.addStretch()
@@ -208,15 +225,36 @@ class Window(QMainWindow):
         self.watch.manual = game
         self.tick()
 
-    def profiles(self):
+    def select(self,index):
+        page = self.pages[index]
         try:
-            Profiles(self).exec()
+            if index and not page.layout():
+                panel = DriverDialog(self,location(self.data["backups"])) if index==1 else Profiles(self)
+                panel.setParent(page,Qt.Widget)
+                panel.layout().setContentsMargins(2,0,2,0)
+                box(page).addWidget(panel)
+                if index==1:
+                    panel.close_btn.hide()
+                    self.driver_panel = panel
+            elif index==1:
+                self.driver_panel.refresh()
+            self.stack.setCurrentIndex(index)
+            effect = QGraphicsOpacityEffect(page)
+            page.setGraphicsEffect(effect)
+            anim = QPropertyAnimation(effect,b"opacity",effect)
+            anim.setDuration(155)
+            anim.setStartValue(.45)
+            anim.setEndValue(1.0)
+            anim.finished.connect(lambda: page.setGraphicsEffect(None))
+            anim.start()
         except Exception as err:
             QMessageBox.warning(self,TITLE,str(err))
+        for i,t in enumerate(self.tabs):
+            t.setChecked(i==self.stack.currentIndex())
 
     def more(self):
         menu = QMenu(self)
-        menu.addAction("Выбрать выход AOC…",self.choose)
+        menu.addAction("Выбрать выход дисплея…",self.choose)
         menu.addAction("Сбросить уровни до 100% и 60%",self.defaults)
         menu.addAction("Открыть папку настроек",lambda: os.startfile(str(FILE.parent)))
         menu.addAction("Открыть журнал",lambda: os.startfile(str(location(self.data["logs"]))))
@@ -235,12 +273,12 @@ class Window(QMainWindow):
         self.timer.stop()
         try:
             dlg = QDialog(self)
-            dlg.setWindowTitle("Выбор выхода AOC")
+            dlg.setWindowTitle("Выбор выхода дисплея")
             layout = box(dlg,14,24)
-            layout.addWidget(label("Основной монитор AOCB515","heading"))
+            layout.addWidget(label("Основной монитор NVIDIA","heading"))
             desc = label("Выберите физический выход. Если его нет в списке,\n"
-                         "подключите AOC напрямую к NVIDIA и сделайте основным\n"
-                         "в Windows. Другие модели заблокированы.","muted")
+                         "подключите монитор напрямую к NVIDIA и сделайте основным\n"
+                         "в Windows. Другие экраны заблокированы.","muted")
             layout.addWidget(desc)
             options = QComboBox()
             for s in self.screens:
@@ -288,14 +326,17 @@ class Window(QMainWindow):
             if not self.driver:
                 self.driver = Nvidia()
             self.screens = self.driver.screens()
-            locked = next((s for s in self.screens if s.name == "SKG2722"),None)
+            locked = next((s for s in self.screens if not s.primary),None)
             if locked:
                 try:
                     level = self.driver.read(locked).percent
                 except (RuntimeError, OSError):
-                    # Отсоединение второго экрана не должно мешать возврату цвета AOC.
+                    # Отсоединение второго экрана не должно мешать возврату цвета.
                     locked = None
+            self.other_card.setVisible(bool(locked))
             if locked:
+                self.other_name.setText(locked.name[:17])
+                self.other_name.setToolTip("\n".join(s.name for s in self.screens if not s.primary))
                 self.lock_slider.setValue(level)
                 self.lock_value.setText(f"{level}%")
                 self.skg.setText(f"Только чтение  ·  выход {locked.port}")
@@ -312,12 +353,12 @@ class Window(QMainWindow):
             if not self.screen:
                 if not self.asked:
                     self.asked = True
-                    self.error = "Выберите выход AOC в меню •••"
+                    self.error = "Выберите выход дисплея в меню •••"
                     self.failure(self.error)
                     self.open()
                     self.choose()
                 else:
-                    self.failure("Выберите выход AOC в меню •••")
+                    self.failure("Выберите выход дисплея в меню •••")
                 return
             s = self.screen
             if (self.data["aoc_id"],self.data["aoc_port"]) != (s.key,s.port):
@@ -328,7 +369,8 @@ class Window(QMainWindow):
                 except OSError:
                     self.data["aoc_id"],self.data["aoc_port"] = previous
                     raise
-            self.aoc.setText(f"Основной  ·  {s.name}  ·  выход {s.port}")
+            self.primary_name.setText(s.name[:18])
+            self.aoc.setText(f"Основной  ·  выход {s.port}")
             if profile is None and self.data["return_pending"]:
                 profile = False
             if self.game_slider.isSliderDown() or self.desk_slider.isSliderDown():
@@ -336,7 +378,7 @@ class Window(QMainWindow):
             before = self.watch.applied
             now = self.watch.sync(self.driver,s,profile,self.data,self.mark)
             if self.watch.applied != before:
-                logging.info("AOC %s: %s%%, профиль %s",s.port,now,profile)
+                logging.info("Экран %s: %s%%, профиль %s",s.port,now,profile)
             self.error = None
             self.apply.setEnabled(True)
             self.reset.setEnabled(True)
@@ -350,7 +392,7 @@ class Window(QMainWindow):
             self.status.setStyleSheet("color:#aedf84;" if profile else "color:#adbbb1;")
             self.status.setText("●  "+text)
             if self.tray:
-                self.tray.setToolTip(f"{text}\nAOC  ·  {now}%")
+                self.tray.setToolTip(f"{text}\n{s.name}  ·  {now}%")
         except Exception as err:
             self.failure(str(err))
 

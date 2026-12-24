@@ -100,7 +100,8 @@ class DriverDialog(QDialog):
         actions.addWidget(button("Вернуть из копии",lambda:self.write(True)))
         actions.addStretch()
         actions.addWidget(button("Обновить",self.refresh))
-        actions.addWidget(button("Закрыть",self.accept))
+        self.close_btn = button("Закрыть",self.accept)
+        actions.addWidget(self.close_btn)
         self.mode.currentIndexChanged.connect(self.refresh)
         self.refresh()
 
