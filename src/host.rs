@@ -187,8 +187,22 @@ impl App {
                 KillTimer(self.h, PREVIEW);
             }
             if self.visible && matches!(a, Tab(_) | Auto) {
-                self.anim = (Instant::now(), self.ui.offset, self.ui.knob);
-                SetTimer(self.h, TWEEN, 16, None);
+                // Учитываем системное отключение эффектов, в том числе в сеансе RDP.
+                let mut enabled = 1i32;
+                SystemParametersInfoW(
+                    SPI_GETCLIENTAREAANIMATION,
+                    0,
+                    (&mut enabled as *mut i32).cast(),
+                    0,
+                );
+                if enabled != 0 {
+                    self.anim = (Instant::now(), self.ui.offset, self.ui.knob);
+                    SetTimer(self.h, TWEEN, 16, None);
+                } else {
+                    KillTimer(self.h, TWEEN);
+                    self.ui.offset = self.ui.tab as f32;
+                    self.ui.knob = self.ui.e.cfg.auto as u8 as f32;
+                }
             }
         }
         self.redraw();

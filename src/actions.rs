@@ -84,7 +84,7 @@ fn account_name(folder: &Path) -> String {
         "Папка CS2".into()
     }
 }
-fn profile_note(plan: &drs::Plan, full: bool) -> String {
+fn profile_note(plan: &drs::Plan) -> String {
     let mut changes = plan
         .rows
         .iter()
@@ -92,22 +92,15 @@ fn profile_note(plan: &drs::Plan, full: bool) -> String {
         .map(|r| format!("{}   {} → {}", r.name, r.current, r.target))
         .collect::<Vec<_>>();
     let n = changes.len();
-    if !full && n > 8 {
+    if n > 8 {
         changes.truncate(8);
         changes.push(format!("… и ещё {}", n - 8));
     }
-    let mut out = format!(
+    format!(
         "Глобальный профиль NVIDIA затронет все игры.\nИзменений — {n}. Пропущено — {}.\n{}",
         plan.skipped.len(),
         changes.join("\n")
-    );
-    if full && !plan.skipped.is_empty() {
-        out.push_str(&format!(
-            "\n\nПропущенные параметры\n{}",
-            plan.skipped.join(", ")
-        ));
-    }
-    out
+    )
 }
 pub fn error(s: &str) {
     message(null_mut(), s, MB_ICONERROR);
@@ -221,10 +214,17 @@ impl Ui {
             Refresh => self.refresh(),
             Details => {
                 let plan = drs::inspect(self.e.cfg.performance)?;
-                let intro="Режим «Производительность» меняет фильтрацию текстур, сглаживание и анизотропную фильтрацию через DRS. Положение ползунка в панели NVIDIA не проверяется.";
+                let intro = "Режим «Производительность» меняет фильтрацию текстур, сглаживание и анизотропную фильтрацию через DRS. Положение ползунка в панели NVIDIA не проверяется.";
+                let visible = plan.rows.iter().filter(|r| !self.filter || r.changed)
+                    .skip(self.page * crate::view::PAGE).take(crate::view::PAGE)
+                    .map(|r| format!("{}   {} → {}", r.name, r.current, r.target))
+                    .collect::<Vec<_>>().join("\n");
+                let skipped = if plan.skipped.is_empty() {String::new()} else {
+                    format!("\n\nПропущенные параметры\n{}", plan.skipped.join(", "))
+                };
                 message(
                     h,
-                    &format!("{intro}\n\n{}", profile_note(&plan, false)),
+                    &format!("{intro}\n\nСтраница {}\n{visible}{skipped}", self.page + 1),
                     MB_ICONINFORMATION,
                 );
             }
@@ -242,7 +242,7 @@ impl Ui {
                     h,
                     &format!(
                         "{}\n\nСохранить резервную копию и применить?",
-                        profile_note(&plan, false)
+                        profile_note(&plan)
                     ),
                 ) {
                     drs::apply(&plan, &base)?;
@@ -288,7 +288,7 @@ impl Ui {
                 };
                 let mut summary = format!("{}\n\n{}", folder.display(), plan.summary);
                 if let Some(p) = &global {
-                    summary.push_str(&format!("\n\n{}", profile_note(p, false)));
+                    summary.push_str(&format!("\n\n{}", profile_note(p)));
                 }
                 if !plan.changed
                     && !global
