@@ -259,7 +259,10 @@ impl Canvas {
                 let mut pen = null_mut();
                 let alpha = if h > 110 { 0xff000000 } else { 0x98000000 };
                 GdipCreateLineBrushI(
-                    &Point { X: origin - 4, Y: y },
+                    &Point {
+                        X: origin - 4,
+                        Y: y,
+                    },
                     &Point { X: 850, Y: y },
                     col,
                     alpha | col,
