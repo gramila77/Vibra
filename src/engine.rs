@@ -120,7 +120,7 @@ impl<D: Output> Engine<D> {
         Ok(())
     }
     pub fn mode(&mut self, game: bool) -> Res<()> {
-        if self.screen.is_none() {
+        if self.screen.is_none() || self.driver.is_none() {
             self.scan(false)?;
         }
         self.restore_preview()?;
@@ -172,7 +172,9 @@ impl<D: Output> Engine<D> {
         } else if visible {
             12
         } else {
-            90
+            // Скрытое окно получает WM_DISPLAYCHANGE. Драйвер понадобится только
+            // при смене подключения, переходе игры или ручном действии.
+            u64::MAX
         };
         if force
             || transition
@@ -217,6 +219,14 @@ impl<D: Output> Engine<D> {
             self.cfg.log(&e);
         }
         self.error = e;
+        if !visible {
+            self.release_driver();
+        }
+    }
+    pub fn release_driver(&mut self) {
+        if self.cfg.preview_return.is_none() {
+            self.driver = None;
+        }
     }
     pub fn automate(&mut self) -> Res<()> {
         self.edit(|c| c.auto = !c.auto)?;
@@ -340,6 +350,21 @@ mod tests {
         assert_eq!(e.value, Some(100));
         e.close().unwrap();
         assert_eq!(e.value, Some(60));
+    }
+    #[test]
+    fn tray_idle_keeps_no_driver_and_restores_at_exit() {
+        let _dir = Sandbox;
+        let mut e = Engine::<Mock>::new(Config::default());
+        e.advance(true, false, false).unwrap();
+        e.release_driver();
+        e.advance(true, false, false).unwrap();
+        assert!(e.driver.is_none());
+        e.close().unwrap();
+        assert_eq!(*e.nv().unwrap().writes.borrow(), [60]);
+        e.preview().unwrap();
+        e.release_driver();
+        assert!(e.driver.is_some());
+        e.restore_preview().unwrap();
     }
     fn screen(is_primary: bool) -> Screen {
         Screen {

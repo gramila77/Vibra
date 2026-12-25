@@ -1,6 +1,8 @@
 use std::{env, fs, path::PathBuf, process::Command};
 fn main() {
     println!("cargo:rerun-if-changed=assets/icon.ico");
+    println!("cargo:rerun-if-changed=assets/Vibra.rc");
+    println!("cargo:rerun-if-changed=THIRD_PARTY.txt");
     let base =
         PathBuf::from(env::var_os("ProgramFiles(x86)").unwrap()).join(r"Windows Kits\10\bin");
     let rc = fs::read_dir(base)
@@ -11,9 +13,8 @@ fn main() {
         .max()
         .expect("Windows SDK rc.exe");
     let dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    let file = dir.join("icon.rc");
+    let file = PathBuf::from("assets/Vibra.rc");
     let res = dir.join("icon.res");
-    fs::write(&file, "1 ICON \"assets/icon.ico\"\r\n").unwrap();
     assert!(Command::new(rc)
         .args(["/nologo", "/fo"])
         .arg(&res)

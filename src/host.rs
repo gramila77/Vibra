@@ -105,6 +105,7 @@ impl App {
             return;
         }
         self.visible = false;
+        self.ui.e.release_driver();
         self.ui.rows = Vec::new();
         self.ui.hits = Vec::new();
         self.ui.hover = None;

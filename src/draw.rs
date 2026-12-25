@@ -259,18 +259,18 @@ impl Canvas {
                 let mut pen = null_mut();
                 let alpha = if h > 110 { 0xff000000 } else { 0x98000000 };
                 GdipCreateLineBrushI(
-                    &Point { X: origin, Y: y },
+                    &Point { X: origin - 4, Y: y },
                     &Point { X: 850, Y: y },
                     col,
                     alpha | col,
-                    WrapModeTile,
+                    WrapModeTileFlipX,
                     &mut gradient,
                 );
                 GdipSetLinePresetBlend(
                     gradient,
-                    [col, alpha | col, alpha | col].as_ptr(),
-                    [0., 0.38, 1.].as_ptr(),
-                    3,
+                    [col, col, alpha | col, alpha | col].as_ptr(),
+                    [0., 0.025, 0.38, 1.].as_ptr(),
+                    4,
                 );
                 GdipCreatePen2(gradient.cast(), 0.93, UnitPixel, &mut pen);
                 GdipDrawLines(self.g, pen, pts.as_ptr(), pts.len() as i32);
