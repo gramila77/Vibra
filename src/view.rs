@@ -573,10 +573,10 @@ impl Ui {
             48,
             446,
             334,
-            &match self.current_fps{
-                Some(0)=>"Сейчас в файле игры без лимита".into(),
-                Some(n)=>format!("Сейчас в файле игры   ·   {n} FPS"),
-                None=>"Отдельно от лимита в матче".into(),
+            &match self.current_fps {
+                Some(0) => "Сейчас в файле игры без лимита".into(),
+                Some(n) => format!("Сейчас в файле игры   ·   {n} FPS"),
+                None => "Отдельно от лимита в матче".into(),
             },
             15,
             DIM,

@@ -164,14 +164,18 @@ impl Plan {
 }
 
 /// Для карточки меню читаем только текущий лимит. При неоднозначности не угадываем.
-pub fn current_menu(folder:&Path)->Option<u32>{
-    let bytes=read(&folder.join(MACHINE)).ok()?;
-    let mut fps=None;
-    for line in bytes.split(|&b|b==b'\n'){
-        let Some((key,rest))=quoted(line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line)) else {continue};
-        if key==MENU.as_bytes() || key==b"fps_max_ui"{
-            if fps.is_some(){return None;}
-            fps=Some(std::str::from_utf8(quoted(rest)?.0).ok()?.parse().ok()?);
+pub fn current_menu(folder: &Path) -> Option<u32> {
+    let bytes = read(&folder.join(MACHINE)).ok()?;
+    let mut fps = None;
+    for line in bytes.split(|&b| b == b'\n') {
+        let Some((key, rest)) = quoted(line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line)) else {
+            continue;
+        };
+        if key == MENU.as_bytes() || key == b"fps_max_ui" {
+            if fps.is_some() {
+                return None;
+            }
+            fps = Some(std::str::from_utf8(quoted(rest)?.0).ok()?.parse().ok()?);
         }
     }
     fps
@@ -575,7 +579,7 @@ mod tests {
     fn menu_only_preserves_every_other_byte() {
         let t = setup();
         let f = &t.0;
-        assert_eq!(current_menu(f),Some(180));
+        assert_eq!(current_menu(f), Some(180));
         let base = f.join("backup");
         let p = menu_plan(f, 60).unwrap();
         assert_eq!(p.changes.len(), 1);

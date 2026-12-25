@@ -239,7 +239,7 @@ impl Canvas {
             // Субпиксельные координаты и градиент на самом пере исключают резкий
             // левый край и отдельный проход по каждому столбцу пикселей.
             let mut pts = Vec::with_capacity(172);
-            let origin = if h > 110 {330} else {400};
+            let origin = if h > 110 { 330 } else { 400 };
             for j in (0..43).rev() {
                 let a = j as f32 / 43.;
                 pts.clear();
@@ -249,16 +249,31 @@ impl Canvas {
                         0.70 - 0.42 * t + 0.42 * a + (0.10 + 0.14 * t) * (t * 9.5 + 3.1 * a).sin()
                             - 0.32 * (-((t - 0.63 - 0.16 * a) / 0.17).powi(2)).exp()
                             + 0.12 * (14. * t - 2. * a).sin();
-                    pts.push(PointF{X:origin as f32+(840-origin) as f32*t, Y:y as f32+v*h as f32});
+                    pts.push(PointF {
+                        X: origin as f32 + (840 - origin) as f32 * t,
+                        Y: y as f32 + v * h as f32,
+                    });
                 }
                 let col = mix(if lit { 0xc6ff77 } else { 0x88af9c }, 0x164637, a.sqrt());
-                let mut gradient=null_mut();
-                let mut pen=null_mut();
-                let alpha=if h>110{0xff000000}else{0x98000000};
-                GdipCreateLineBrushI(&Point{X:origin,Y:y}, &Point{X:850,Y:y},col,alpha|col,WrapModeTile,&mut gradient);
-                GdipSetLinePresetBlend(gradient,[col,alpha|col,alpha|col].as_ptr(),[0.,0.38,1.].as_ptr(),3);
-                GdipCreatePen2(gradient.cast(),0.93,UnitPixel,&mut pen);
-                GdipDrawLines(self.g,pen,pts.as_ptr(),pts.len() as i32);
+                let mut gradient = null_mut();
+                let mut pen = null_mut();
+                let alpha = if h > 110 { 0xff000000 } else { 0x98000000 };
+                GdipCreateLineBrushI(
+                    &Point { X: origin, Y: y },
+                    &Point { X: 850, Y: y },
+                    col,
+                    alpha | col,
+                    WrapModeTile,
+                    &mut gradient,
+                );
+                GdipSetLinePresetBlend(
+                    gradient,
+                    [col, alpha | col, alpha | col].as_ptr(),
+                    [0., 0.38, 1.].as_ptr(),
+                    3,
+                );
+                GdipCreatePen2(gradient.cast(), 0.93, UnitPixel, &mut pen);
+                GdipDrawLines(self.g, pen, pts.as_ptr(), pts.len() as i32);
                 GdipDeletePen(pen);
                 GdipDeleteBrush(gradient.cast());
             }

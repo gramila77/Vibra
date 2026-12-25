@@ -53,7 +53,7 @@ fn smoke(h: HWND) {
         u.rows.push((a.into(), b.into(), c.into(), b != c));
     }
     u.account = "Аккаунт Steam".into();
-    u.current_fps=Some(200);
+    u.current_fps = Some(200);
     let mut sizes = vec![working_set()];
     for (i, name) in ["preview", "nvidia", "cs2"].into_iter().enumerate() {
         u.tab = i;
@@ -87,29 +87,46 @@ fn smoke(h: HWND) {
     }
 }
 /// Отчёт без имён мониторов, Steam и локальных путей. Нет доступа к записи в NVAPI.
-fn diagnostic()->Result<(),String>{
-    use std::{fs::OpenOptions,io::Write};
+fn diagnostic() -> Result<(), String> {
     use std::fmt::Write as _;
-    let mut report=format!("Vibra {}\n",env!("CARGO_PKG_VERSION"));
-    let _=writeln!(report,"cs2.exe = {:?}",display::playing());
-    match display::Nvidia::new().and_then(|nv|{
-        let screens=nv.screens()?;
-        let _=writeln!(report,"NVIDIA displays = {}",screens.len());
+    use std::{fs::OpenOptions, io::Write};
+    let mut report = format!("Vibra {}\n", env!("CARGO_PKG_VERSION"));
+    let _ = writeln!(report, "cs2.exe = {:?}", display::playing());
+    match display::Nvidia::new().and_then(|nv| {
+        let screens = nv.screens()?;
+        let _ = writeln!(report, "NVIDIA displays = {}", screens.len());
         for s in screens {
-            let _=writeln!(report,"{} = {:?}",if s.primary{"Primary"}else{"Read-only"},nv.read(&s));
+            let _ = writeln!(
+                report,
+                "{} = {:?}",
+                if s.primary { "Primary" } else { "Read-only" },
+                nv.read(&s)
+            );
         }
         Ok(())
-    }){
-        Err(e)=>{let _=writeln!(report,"Display check: {e}");}
-        Ok(())=>()
+    }) {
+        Err(e) => {
+            let _ = writeln!(report, "Display check: {e}");
+        }
+        Ok(()) => (),
     }
-    let _=writeln!(report,"DRS = {:?}",drs::inspect(false).map(|p|(p.rows.len(),p.skipped.len())));
-    let mut f=OpenOptions::new().write(true).create_new(true).open("vibra-diagnostic.txt").map_err(|e|e.to_string())?;
-    f.write_all(report.as_bytes()).map_err(|e|e.to_string())
+    let _ = writeln!(
+        report,
+        "DRS = {:?}",
+        drs::inspect(false).map(|p| (p.rows.len(), p.skipped.len()))
+    );
+    let mut f = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open("vibra-diagnostic.txt")
+        .map_err(|e| e.to_string())?;
+    f.write_all(report.as_bytes()).map_err(|e| e.to_string())
 }
 fn main() {
-    if std::env::args().any(|a|a=="--check-display"){
-        if diagnostic().is_err(){std::process::exit(1);}
+    if std::env::args().any(|a| a == "--check-display") {
+        if diagnostic().is_err() {
+            std::process::exit(1);
+        }
         return;
     }
     let _graphics = draw::Graphics::start();
