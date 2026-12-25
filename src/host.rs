@@ -181,7 +181,7 @@ impl App {
         self.tray(NIM_MODIFY);
         unsafe {
             if self.ui.e.until.is_some() {
-                SetTimer(self.h, PREVIEW, 125, None);
+                SetTimer(self.h, PREVIEW, 1000, None);
             } else {
                 KillTimer(self.h, PREVIEW);
             }

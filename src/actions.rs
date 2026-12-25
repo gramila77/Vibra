@@ -142,6 +142,7 @@ impl Ui {
             folder = options[0].clone();
         }
         if !folder.join("cs2_video.txt").is_file() {
+            self.current_fps=None;
             self.account = if options.len() > 1 {
                 "Выбрать аккаунт".into()
             } else {
@@ -150,6 +151,7 @@ impl Ui {
             return Ok(None);
         }
         self.account = account_name(&folder);
+        self.current_fps=cs::current_menu(&folder);
         Ok(Some(folder))
     }
     fn refresh(&mut self) {
@@ -315,6 +317,7 @@ impl Ui {
                     }
                     return Err(reason);
                 }
+                self.current_fps=cs::current_menu(&folder);
                 self.say(if a == Menu {
                     "Лимит FPS в меню применён"
                 } else {

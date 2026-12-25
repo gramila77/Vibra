@@ -50,6 +50,7 @@ pub struct Ui {
     pub rows: Vec<(String, String, String, bool)>,
     pub drs_note: String,
     pub account: String,
+    pub current_fps: Option<u32>,
     pub resolution: bool,
     pub global: bool,
     pub notice: Option<(String, Instant)>,
@@ -73,6 +74,7 @@ impl Ui {
             rows: vec![],
             drs_note: String::new(),
             account: "Выбрать папку Steam".into(),
+            current_fps: None,
             resolution: false,
             global: false,
             notice: None,
@@ -256,7 +258,7 @@ impl Ui {
                 if self.e.until.is_some() {
                     "Проба цвета · возврат через 5 секунд"
                 } else if self.e.cfg.auto {
-                    "Автопереключение каждые 2 с"
+                    "Проверка запуска CS2 каждые 2 с"
                 } else {
                     "Ручное управление цветом"
                 },
@@ -571,7 +573,11 @@ impl Ui {
             48,
             446,
             334,
-            "Отдельно от лимита в матче",
+            &match self.current_fps{
+                Some(0)=>"Сейчас в файле игры без лимита".into(),
+                Some(n)=>format!("Сейчас в файле игры   ·   {n} FPS"),
+                None=>"Отдельно от лимита в матче".into(),
+            },
             15,
             DIM,
             false,

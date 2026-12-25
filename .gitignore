@@ -6,6 +6,7 @@
 /logs/
 /backups/
 /smoke.txt
+/vibra-diagnostic.txt
 *.pdb
 *.tmp
 *.exe

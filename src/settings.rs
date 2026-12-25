@@ -53,8 +53,14 @@ fn stamp() -> u128 {
         .unwrap_or_default()
         .as_nanos()
 }
+#[cfg(not(test))]
 pub fn root() -> PathBuf {
     PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("CS2VibranceController")
+}
+#[cfg(test)]
+pub fn root() -> PathBuf {
+    thread_local! { static FOLDER: PathBuf = env::temp_dir().join(format!("vibra-test-{}-{}",std::process::id(),stamp())); }
+    FOLDER.with(Clone::clone)
 }
 pub fn location(s: &str) -> PathBuf {
     let expanded = s

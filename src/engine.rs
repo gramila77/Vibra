@@ -4,9 +4,22 @@ use crate::{
     settings::{Config, Res},
 };
 use std::time::{Duration, Instant};
-pub struct Engine {
+// Один интерфейс для драйвера и проверки сценариев без доступа к оборудованию.
+pub trait Output: Sized {
+    fn open() -> Res<Self>;
+    fn list(&self) -> Res<Vec<Screen>>;
+    fn read_level(&self, screen: &Screen) -> Res<u8>;
+    fn write_level(&self, screen: &Screen, percent: u8) -> Res<()>;
+}
+impl Output for Nvidia {
+    fn open() -> Res<Self> { Self::new() }
+    fn list(&self) -> Res<Vec<Screen>> { self.screens() }
+    fn read_level(&self, s: &Screen) -> Res<u8> { self.read(s) }
+    fn write_level(&self, s: &Screen, level: u8) -> Res<()> { self.set(s, level) }
+}
+pub struct Engine<D: Output = Nvidia> {
     pub cfg: Config,
-    driver: Option<Nvidia>,
+    driver: Option<D>,
     pub screen: Option<Screen>,
     pub others: Vec<String>,
     pub value: Option<u8>,
@@ -32,7 +45,7 @@ fn primary(screens: &[Screen], cfg: &Config, replace: bool) -> Res<Screen> {
     }
     Ok(s.clone())
 }
-impl Engine {
+impl<D: Output> Engine<D> {
     pub fn new(cfg: Config) -> Self {
         Self {
             cfg,
@@ -54,7 +67,7 @@ impl Engine {
         self.cfg = next;
         Ok(())
     }
-    fn nv(&self) -> Res<&Nvidia> {
+    fn nv(&self) -> Res<&D> {
         self.driver
             .as_ref()
             .ok_or_else(|| "Драйвер NVIDIA недоступен.".to_owned())
@@ -65,16 +78,16 @@ impl Engine {
         self.value = None;
         self.others.clear();
         if self.driver.is_none() {
-            self.driver = Some(Nvidia::new()?);
+            self.driver = Some(D::open()?);
         }
-        let screens = self.nv()?.screens()?;
+        let screens = self.nv()?.list()?;
         self.others = screens
             .iter()
             .filter(|s| !s.primary)
             .map(|s| s.name.clone())
             .collect();
         let s = primary(&screens, &self.cfg, replace)?;
-        let value = self.nv()?.read(&s)?;
+        let value = self.nv()?.read_level(&s)?;
         if self.cfg.monitor_id != s.key || self.cfg.port != s.port {
             self.edit(|c| {
                 c.monitor_id = s.key.clone();
@@ -84,6 +97,7 @@ impl Engine {
                     c.preview_return = None;
                 }
             })?;
+            self.applied = None;
             self.cfg.log("Сохранена привязка основного монитора");
         }
         self.screen = Some(s);
@@ -92,18 +106,16 @@ impl Engine {
     }
     fn output(&mut self, percent: u8) -> Res<()> {
         let s = self.screen.as_ref().ok_or("Проверьте основной экран.")?;
-        self.nv()?.set(s, percent)?;
+        self.nv()?.write_level(s, percent)?;
         self.value = Some(percent);
         self.cfg.log(&format!("Digital Vibrance {percent}%"));
         Ok(())
     }
     pub fn mode(&mut self, game: bool) -> Res<()> {
-        if self.until.is_some() {
-            self.restore_preview()?;
-        }
         if self.screen.is_none() {
             self.scan(false)?;
         }
+        self.restore_preview()?;
         // Сначала фиксируем необходимость возврата на случай аварии или перезагрузки.
         if game && !self.cfg.return_pending {
             self.edit(|c| c.return_pending = true)?;
@@ -135,7 +147,9 @@ impl Engine {
         Ok(())
     }
     pub fn tick(&mut self, visible: bool, force: bool) -> Res<()> {
-        let game = display::playing()?;
+        self.advance(display::playing()?, visible, force)
+    }
+    fn advance(&mut self, game: bool, visible: bool, force: bool) -> Res<()> {
         let transition = self.playing != Some(game);
         self.playing = Some(game);
         if transition {
@@ -169,7 +183,7 @@ impl Engine {
             }
         }
         if self.screen.is_none() {
-            return Err(self.error.clone());
+            return Err(if self.error.is_empty(){"Нет связи с основным экраном.".into()}else{self.error.clone()});
         }
         if self.until.is_some_and(|t| Instant::now() < t) && !transition {
             return Ok(());
@@ -208,6 +222,85 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::{Cell,RefCell};
+    use crate::settings::root;
+    struct Mock {
+        level:Cell<u8>,
+        writes:RefCell<Vec<u8>>,
+        fail:Cell<bool>,
+        swapped:Cell<bool>,
+    }
+    impl Output for Mock {
+        fn open()->Res<Self>{Ok(Self{level:Cell::new(47),writes:RefCell::new(Vec::new()),fail:Cell::new(false),swapped:Cell::new(false)})}
+        fn list(&self)->Res<Vec<Screen>>{
+            let mut list=vec![screen(false),screen(true)];
+            if self.swapped.get(){list[0].primary=true;list[1].primary=false;}
+            Ok(list)
+        }
+        fn read_level(&self,s:&Screen)->Res<u8>{assert_eq!(s.key,"FIRST");Ok(self.level.get())}
+        fn write_level(&self,s:&Screen,pct:u8)->Res<()>{
+            assert_eq!(s.key,"FIRST");assert!(s.primary);
+            if self.fail.get(){return Err("Потеря связи".into())}
+            self.writes.borrow_mut().push(pct);
+            self.level.set(pct);Ok(())
+        }
+    }
+    struct Sandbox;
+    impl Drop for Sandbox{
+        fn drop(&mut self){let p=root();assert!(p.starts_with(std::env::temp_dir()));let _=std::fs::remove_dir_all(p);}
+    }
+    #[test]fn switch_only_on_transitions(){
+        let _dir=Sandbox;
+        let mut e=Engine::<Mock>::new(Config::default());
+        for game in [false,false,true,true,true,false,false]{
+            e.advance(game,false,false).unwrap();
+            assert_eq!(Config::load().unwrap().return_pending,game);
+        }
+        assert_eq!(*e.nv().unwrap().writes.borrow(),[60,100,60]);
+    }
+    #[test]fn preview_recovers_exact_value_and_survives_restart(){
+        let _dir=Sandbox;
+        let mut e=Engine::<Mock>::new(Config{auto:false,..Config::default()});
+        e.advance(false,true,false).unwrap();
+        assert!(e.nv().unwrap().writes.borrow().is_empty());
+        e.preview().unwrap();
+        assert_eq!(e.value,Some(100));
+        e.until=Some(Instant::now()-Duration::from_secs(1));
+        e.advance(false,true,false).unwrap();
+        assert_eq!(e.value,Some(47));
+        e.preview().unwrap();
+        let mut restart=Engine::<Mock>::new(Config::load().unwrap());
+        restart.advance(false,false,false).unwrap();
+        assert_eq!(*restart.nv().unwrap().writes.borrow(),[47]);
+        assert_eq!(Config::load().unwrap().preview_return,None);
+    }
+    #[test]fn changing_primary_stops_writes_and_close_restores_after_failure(){
+        let _dir=Sandbox;
+        let mut e=Engine::<Mock>::new(Config::default());
+        e.advance(true,false,false).unwrap();
+        e.nv().unwrap().swapped.set(true);
+        assert!(e.advance(false,false,true).is_err());
+        assert!(e.screen.is_none());
+        assert!(Config::load().unwrap().return_pending);
+        e.scan(false).unwrap();
+        e.nv().unwrap().fail.set(true);
+        assert!(e.close().is_err());
+        assert!(Config::load().unwrap().return_pending);
+        e.nv().unwrap().fail.set(false);
+        e.close().unwrap();
+        assert!(!Config::load().unwrap().return_pending);
+        assert_eq!(*e.nv().unwrap().writes.borrow(),[60]);
+    }
+    #[test]fn manual_profile_and_exit(){
+        let _dir=Sandbox;
+        let mut e=Engine::<Mock>::new(Config::default());
+        e.advance(false,true,false).unwrap();
+        e.mode(true).unwrap();
+        e.advance(false,true,false).unwrap();
+        assert_eq!(e.value,Some(100));
+        e.close().unwrap();
+        assert_eq!(e.value,Some(60));
+    }
     fn screen(is_primary: bool) -> Screen {
         Screen {
             primary: is_primary,

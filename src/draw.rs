@@ -236,26 +236,31 @@ impl Canvas {
             GdipFillPath(self.g, b.cast(), p);
             GdipDeleteBrush(b.cast());
             GdipSetClipPath(self.g, p, CombineModeReplace);
-            for j in (0..60).rev() {
-                let a = j as f32 / 60.;
-                let mut pts = Vec::with_capacity(172);
+            // Субпиксельные координаты и градиент на самом пере исключают резкий
+            // левый край и отдельный проход по каждому столбцу пикселей.
+            let mut pts = Vec::with_capacity(172);
+            let origin = if h > 110 {330} else {400};
+            for j in (0..43).rev() {
+                let a = j as f32 / 43.;
+                pts.clear();
                 for i in 0..172 {
                     let t = i as f32 / 170.;
                     let v =
                         0.70 - 0.42 * t + 0.42 * a + (0.10 + 0.14 * t) * (t * 9.5 + 3.1 * a).sin()
                             - 0.32 * (-((t - 0.63 - 0.16 * a) / 0.17).powi(2)).exp()
                             + 0.12 * (14. * t - 2. * a).sin();
-                    pts.push((340 + i * 3, y + (v * h as f32) as i32));
+                    pts.push(PointF{X:origin as f32+(840-origin) as f32*t, Y:y as f32+v*h as f32});
                 }
                 let col = mix(if lit { 0xc6ff77 } else { 0x88af9c }, 0x164637, a.sqrt());
-                self.line(&pts, 0.82, col);
-            }
-            for i in 0..190 {
-                let alpha = ((1. - i as f32 / 190.).powf(1.3) * 255.) as u32;
-                let mut brush = null_mut();
-                GdipCreateSolidFill((alpha << 24) | mix(base, 0x15402b, 0.6), &mut brush);
-                GdipFillRectangleI(self.g, brush.cast(), 315 + i, y, 1, h);
-                GdipDeleteBrush(brush.cast());
+                let mut gradient=null_mut();
+                let mut pen=null_mut();
+                let alpha=if h>110{0xff000000}else{0x98000000};
+                GdipCreateLineBrushI(&Point{X:origin,Y:y}, &Point{X:850,Y:y},col,alpha|col,WrapModeTile,&mut gradient);
+                GdipSetLinePresetBlend(gradient,[col,alpha|col,alpha|col].as_ptr(),[0.,0.38,1.].as_ptr(),3);
+                GdipCreatePen2(gradient.cast(),0.93,UnitPixel,&mut pen);
+                GdipDrawLines(self.g,pen,pts.as_ptr(),pts.len() as i32);
+                GdipDeletePen(pen);
+                GdipDeleteBrush(gradient.cast());
             }
             GdipResetClip(self.g);
             GdipDeletePath(p);
