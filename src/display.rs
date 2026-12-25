@@ -25,9 +25,10 @@ fn is_cs2(name: &[u16]) -> bool {
     // Сравнение на месте без создания String для каждого процесса.
     let exe = b"cs2.exe";
     name.get(exe.len()) == Some(&0)
-        && name.iter().zip(exe).all(|(&c, &b)| {
-            c <= 127 && (c as u8).eq_ignore_ascii_case(&b)
-        })
+        && name
+            .iter()
+            .zip(exe)
+            .all(|(&c, &b)| c <= 127 && (c as u8).eq_ignore_ascii_case(&b))
 }
 
 /// Открывает только снимок имён процессов. Не требует прав на доступ к памяти CS2.
@@ -35,7 +36,10 @@ pub fn playing() -> Result<bool, String> {
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snap == INVALID_HANDLE_VALUE {
-            return Err(format!("Не удалось получить список процессов ({})", GetLastError()));
+            return Err(format!(
+                "Не удалось получить список процессов ({})",
+                GetLastError()
+            ));
         }
         let mut entry = PROCESSENTRY32W {
             dwSize: size_of::<PROCESSENTRY32W>() as u32,
@@ -101,7 +105,12 @@ fn active_paths() -> Result<Vec<DISPLAYCONFIG_PATH_INFO>, String> {
         let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); m as usize];
         let code = unsafe {
             QueryDisplayConfig(
-                flags, &mut n, paths.as_mut_ptr(), &mut m, modes.as_mut_ptr(), null_mut(),
+                flags,
+                &mut n,
+                paths.as_mut_ptr(),
+                &mut m,
+                modes.as_mut_ptr(),
+                null_mut(),
             )
         };
         if code == 0 {
@@ -117,12 +126,16 @@ fn active_paths() -> Result<Vec<DISPLAYCONFIG_PATH_INFO>, String> {
 
 fn is_clone(paths: &[DISPLAYCONFIG_PATH_INFO], path: &DISPLAYCONFIG_PATH_INFO) -> bool {
     let src = &path.sourceInfo;
-    paths.iter().filter(|other| {
-        let x = &other.sourceInfo;
-        x.id == src.id
-            && x.adapterId.LowPart == src.adapterId.LowPart
-            && x.adapterId.HighPart == src.adapterId.HighPart
-    }).count() != 1
+    paths
+        .iter()
+        .filter(|other| {
+            let x = &other.sourceInfo;
+            x.id == src.id
+                && x.adapterId.LowPart == src.adapterId.LowPart
+                && x.adapterId.HighPart == src.adapterId.HighPart
+        })
+        .count()
+        != 1
 }
 
 /// Перечисление устройств выполняется заново перед каждой записью.
@@ -151,11 +164,15 @@ fn attached() -> Result<Vec<Screen>, String> {
         let primary = adapter.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE != 0;
         if is_clone(&paths, path) || device(Some(&adapter.DeviceName), 1).is_some() {
             if primary {
-                return Err("Экраны дублируются. Выберите «Расширить» в настройках Windows.".into());
+                return Err(
+                    "Экраны дублируются. Выберите «Расширить» в настройках Windows.".into(),
+                );
             }
             continue;
         }
-        let Some(monitor) = device(Some(&adapter.DeviceName), 0) else { continue };
+        let Some(monitor) = device(Some(&adapter.DeviceName), 0) else {
+            continue;
+        };
         let key = text(&monitor.DeviceID);
         if key.is_empty() || gdi.is_empty() {
             continue;
@@ -178,9 +195,20 @@ fn attached() -> Result<Vec<Screen>, String> {
             name = text(&target.monitorFriendlyDeviceName).trim().to_owned();
         }
         if name.is_empty() {
-            name = key.split('#').nth(1).filter(|s| !s.is_empty()).unwrap_or("Монитор").to_owned();
+            name = key
+                .split('#')
+                .nth(1)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("Монитор")
+                .to_owned();
         }
-        screens.push(Screen { key, name, device: gdi, port: 0, primary });
+        screens.push(Screen {
+            key,
+            name,
+            device: gdi,
+            port: 0,
+            primary,
+        });
     }
     screens.sort_by_key(|s| !s.primary);
     Ok(screens)
@@ -198,7 +226,9 @@ struct Level {
 
 impl Level {
     fn valid(&self) -> bool {
-        self.low >= -100_000 && self.low < self.high && self.high <= 100_000
+        self.low >= -100_000
+            && self.low < self.high
+            && self.high <= 100_000
             && (self.low..=self.high).contains(&self.value)
             && (self.low..=self.high).contains(&self.default)
     }
@@ -222,7 +252,9 @@ struct Module(HMODULE);
 
 impl Drop for Module {
     fn drop(&mut self) {
-        unsafe { FreeLibrary(self.0); }
+        unsafe {
+            FreeLibrary(self.0);
+        }
     }
 }
 
@@ -238,7 +270,9 @@ pub struct Nvidia {
 fn check(status: i32) -> Result<(), String> {
     match status {
         0 => Ok(()),
-        _ => Err(format!("Ошибка NVAPI {status}. Проверьте подключение и драйвер NVIDIA.")),
+        _ => Err(format!(
+            "Ошибка NVAPI {status}. Проверьте подключение и драйвер NVIDIA."
+        )),
     }
 }
 
@@ -246,7 +280,9 @@ impl Nvidia {
     pub fn new() -> Result<Self, String> {
         unsafe {
             let module = LoadLibraryExW(
-                windows_sys::core::w!("nvapi64.dll"), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32,
+                windows_sys::core::w!("nvapi64.dll"),
+                null_mut(),
+                LOAD_LIBRARY_SEARCH_SYSTEM32,
             );
             if module.is_null() {
                 return Err("Не найден 64-разрядный драйвер NVIDIA.".into());
@@ -271,11 +307,18 @@ impl Nvidia {
             let get = bind!(0x0E45002D, Dvc);
             let put = bind!(0x4A82C2B1, Dvc);
             check(init())?;
-            Ok(Self { _module: dll, unload, handle, output, get, put })
+            Ok(Self {
+                _module: dll,
+                unload,
+                handle,
+                output,
+                get,
+                put,
+            })
         }
     }
 
-    fn resolve(&self, name: &str) -> Result<(Handle,u32), String> {
+    fn resolve(&self, name: &str) -> Result<(Handle, u32), String> {
         let source = CString::new(name).map_err(|_| "Некорректное имя дисплея.")?;
         let mut handle = null_mut();
         let mut output = 0;
@@ -289,13 +332,13 @@ impl Nvidia {
         if output == 0 {
             return Err("Не найден физический выход NVIDIA.".into());
         }
-        Ok((handle,output))
+        Ok((handle, output))
     }
 
     fn target(&self, screen: &Screen) -> Result<Handle, String> {
         let dev: Vec<_> = screen.device.encode_utf16().chain([0]).collect();
         let monitor = device(Some(&dev), 0).ok_or("Монитор отключён.")?;
-        let (handle,port) = self.resolve(&screen.device)?;
+        let (handle, port) = self.resolve(&screen.device)?;
         if port != screen.port || !text(&monitor.DeviceID).eq_ignore_ascii_case(&screen.key) {
             return Err("Подключение монитора изменилось. Обновите список экранов.".into());
         }
@@ -303,7 +346,10 @@ impl Nvidia {
     }
 
     fn level(&self, handle: Handle) -> Result<Level, String> {
-        let mut level = Level { version: 0x10000 | size_of::<Level>() as u32, ..Level::default() };
+        let mut level = Level {
+            version: 0x10000 | size_of::<Level>() as u32,
+            ..Level::default()
+        };
         unsafe { check((self.get)(handle, 0, &mut level))? };
         if !level.valid() {
             return Err("Некорректный диапазон Digital Vibrance.".into());
@@ -314,7 +360,7 @@ impl Nvidia {
     pub fn screens(&self) -> Result<Vec<Screen>, String> {
         let mut list = Vec::new();
         for mut screen in attached()? {
-            if let Ok((handle,port)) = self.resolve(&screen.device) {
+            if let Ok((handle, port)) = self.resolve(&screen.device) {
                 if self.level(handle).is_ok() {
                     screen.port = port;
                     list.push(screen);
@@ -357,15 +403,22 @@ impl Nvidia {
 
 fn writable(selected: &Screen, screens: &[Screen]) -> bool {
     let mut primary = screens.iter().filter(|s| s.primary);
-    let Some(current) = primary.next() else { return false };
-    selected.primary && selected.port != 0 && !selected.key.is_empty()
-        && primary.next().is_none() && selected.device == current.device
+    let Some(current) = primary.next() else {
+        return false;
+    };
+    selected.primary
+        && selected.port != 0
+        && !selected.key.is_empty()
+        && primary.next().is_none()
+        && selected.device == current.device
         && selected.key.eq_ignore_ascii_case(&current.key)
 }
 
 impl Drop for Nvidia {
     fn drop(&mut self) {
-        unsafe { (self.unload)(); }
+        unsafe {
+            (self.unload)();
+        }
     }
 }
 
@@ -375,21 +428,32 @@ mod tests {
 
     #[test]
     fn process_match_is_exact() {
-        for (name,expected) in [("Cs2.ExE",true),("cs2.exe.bak",false),("mycs2.exe",false),
-                                ("cs2",false),("cs2.exť",false)] {
-            let wide:Vec<_> = name.encode_utf16().chain([0]).collect();
-            assert_eq!(is_cs2(&wide),expected);
+        for (name, expected) in [
+            ("Cs2.ExE", true),
+            ("cs2.exe.bak", false),
+            ("mycs2.exe", false),
+            ("cs2", false),
+            ("cs2.exť", false),
+        ] {
+            let wide: Vec<_> = name.encode_utf16().chain([0]).collect();
+            assert_eq!(is_cs2(&wide), expected);
         }
     }
 
     #[test]
     fn dvc_scale_and_layout() {
-        assert_eq!(size_of::<Level>(),20);
-        for (low,high) in [(0,100),(-100,100),(10,310)] {
-            let mut l = Level { low, high, value:low, default:low, version:0 };
+        assert_eq!(size_of::<Level>(), 20);
+        for (low, high) in [(0, 100), (-100, 100), (10, 310)] {
+            let mut l = Level {
+                low,
+                high,
+                value: low,
+                default: low,
+                version: 0,
+            };
             assert!(l.valid());
             for n in 0..=100 {
-                l.value=l.raw(n);
+                l.value = l.raw(n);
                 assert_eq!(l.percent(), n);
             }
         }
@@ -399,15 +463,26 @@ mod tests {
     #[test]
     fn refuses_clones_and_changed_primary() {
         let path = DISPLAYCONFIG_PATH_INFO::default();
-        assert!(is_clone(&[path,path],&path));
-        assert!(!is_clone(&[path],&path));
-        let a = Screen { name:"Панель".into(), key:"001".into(), device:"DISPLAY7".into(),
-                         port:4, primary:true };
-        let b = Screen { key:"002".into(),..a.clone() };
-        let other = Screen { primary:false,..b.clone() };
-        assert!(writable(&a,&[a.clone(),other.clone()]));
-        assert!(!writable(&a,&[b.clone()]));
-        assert!(!writable(&a,&[a.clone(),b]));
-        assert!(!writable(&other,&[a]));
+        assert!(is_clone(&[path, path], &path));
+        assert!(!is_clone(&[path], &path));
+        let a = Screen {
+            name: "Панель".into(),
+            key: "001".into(),
+            device: "DISPLAY7".into(),
+            port: 4,
+            primary: true,
+        };
+        let b = Screen {
+            key: "002".into(),
+            ..a.clone()
+        };
+        let other = Screen {
+            primary: false,
+            ..b.clone()
+        };
+        assert!(writable(&a, &[a.clone(), other.clone()]));
+        assert!(!writable(&a, &[b.clone()]));
+        assert!(!writable(&a, &[a.clone(), b]));
+        assert!(!writable(&other, &[a]));
     }
 }
