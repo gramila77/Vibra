@@ -1,7 +1,7 @@
 name: Windows
 on:
   push:
-    branches: [main]
+    branches: [main, rust-preview]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -14,20 +14,19 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-          architecture: x64
-      - run: python -m pip install -r requirements.txt
-      - run: python -m unittest discover -s tests -v
-      - run: python main.py --self-test
-      - run: .\build.bat
-      - name: Test packaged EXE and compute SHA-256
+      - run: rustup update stable --no-self-update
+      - run: cargo +stable test --locked
+      - run: cargo +stable build --release --locked
+      - name: Exercise packaged Win32 UI and compute SHA-256
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath '.\dist\Vibra.exe' -ArgumentList '--self-test' -PassThru -WindowStyle Hidden
+          New-Item -ItemType Directory -Path dist | Out-Null
+          Copy-Item -LiteralPath 'target/release/Vibra.exe' -Destination 'dist/Vibra.exe'
+          $p = Start-Process -FilePath '.\dist\Vibra.exe' -ArgumentList '--self-test','--screenshots' -PassThru -WindowStyle Hidden
           if (-not $p.WaitForExit(60000)) { throw "Vibra test timed out" }
           if ($p.ExitCode -ne 0) { throw "Vibra failed ($($p.ExitCode))" }
+          Get-Content smoke.txt
+          Get-Item dist/Vibra.exe | Select-Object Name,Length
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath 'dist/Vibra.exe').Hash.ToLowerInvariant()
           "$hash  Vibra.exe" | Set-Content -Encoding ascii 'dist/SHA256SUMS.txt'
       - uses: actions/upload-artifact@v4
@@ -37,6 +36,32 @@ jobs:
             dist/Vibra.exe
             dist/SHA256SUMS.txt
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: previews
+          path: assets/*.png
+          if-no-files-found: error
+  previews:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/rust-preview'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: previews
+          path: assets
+      - run: |
+          cargo fmt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/*.png src/*.rs build.rs
+          if ! git diff --cached --quiet ; then
+            git commit -m "Render product screenshots and format Rust sources"
+            git push origin HEAD:refs/heads/rust-preview
+          fi
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: build
@@ -54,8 +79,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           sha256sum -c SHA256SUMS.txt
-          gh release create "$TAG" Vibra.exe SHA256SUMS.txt --verify-tag --title "Vibra $TAG" --notes "Скачайте **Vibra.exe** для Windows x64. Установка не нужна.
+          gh release create "$TAG" Vibra.exe SHA256SUMS.txt --verify-tag --title "Vibra $TAG" --notes "Скачайте **Vibra.exe** для Windows x64. Перед первым запуском закройте старую версию в трее.
 
-          Автоопределение основного монитора NVIDIA, три вкладки и плавные переходы. По умолчанию в игре 100%, после выхода 60%.
+          Нативное приложение на Rust. Автоопределение основного монитора NVIDIA, три вкладки, проба цвета с возвратом и отдельный лимит FPS для меню CS2. По умолчанию в игре 100%, после выхода 60%.
 
-          Профили CS2 и глобальные настройки NVIDIA применяются вручную с резервным копированием. EXE без цифровой подписи. Если Windows блокирует его, см. запуск из исходников и лицензии зависимостей в [README](https://github.com/$GH_REPO/tree/$TAG#readme)."
+          Глобальные настройки NVIDIA и файлы CS2 меняются только по команде пользователя. EXE без цифровой подписи. [Инструкция и сборка](https://github.com/$GH_REPO/tree/$TAG#readme)."
