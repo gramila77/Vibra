@@ -116,13 +116,14 @@ pub struct Config {
     pub logs: String,
     pub backups: String,
     pub performance: bool,
+    pub game_flags: u32,
 }
 impl Default for Config {
     fn default() -> Self {
         Self{auto:true,cs2:100,desktop:60,monitor_id:String::new(),port:0,return_pending:false,preview_return:None,
         menu_fps:60,preset:0,cfg_folder:String::new(),steam:r"%ProgramFiles(x86)%\Steam".into(),
         autoexec:r"%ProgramFiles(x86)%\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\cfg\autoexec.cfg".into(),
-        logs:"logs".into(),backups:"backups".into(),performance:false}
+        logs:"logs".into(),backups:"backups".into(),performance:false,game_flags:crate::game_mode::DEFAULT_FLAGS}
     }
 }
 impl Config {

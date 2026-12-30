@@ -7,6 +7,7 @@ mod draw;
 mod drs;
 mod engine;
 mod host;
+mod game_mode;
 mod settings;
 mod view;
 use settings::atomic;

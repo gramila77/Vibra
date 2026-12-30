@@ -1,6 +1,7 @@
 //! Один поток Win32. В трее нет кадровой петли, буфера окна и таймера анимации.
 use crate::{
     actions::{message, popup},
+    game_mode as gm,
     draw::{Canvas, H, W},
     settings::{self, Config, Res},
     view::{Action, Action::*, Ui},
@@ -35,6 +36,7 @@ struct App {
     pressed: Option<Action>,
     anim: (Instant, f32, f32),
     visible: bool,
+    gaming: gm::Session,
 }
 thread_local! {static APP:RefCell<Option<App>>=const{RefCell::new(None)};}
 impl App {
@@ -132,6 +134,7 @@ impl App {
                 return;
             }
         }
+        self.gaming.release();
         self.tray(NIM_DELETE);
         unsafe {
             PostQuitMessage(0);
@@ -142,6 +145,11 @@ impl App {
         let old = (e.value, e.playing, e.error.is_empty(), e.until.is_some());
         e.poll(self.visible, force);
         let fresh = (e.value, e.playing, e.error.is_empty(), e.until.is_some());
+        let mut flags=e.cfg.game_flags;
+        if !self.tray{flags &= !gm::APPS;}
+        if let Some(cs)=e.playing{
+            self.gaming.update((cs && flags & gm::CS!=0)||(e.pubg && flags & gm::BATTLEGROUNDS!=0),flags);
+        }
         let expire = self
             .ui
             .notice
@@ -351,13 +359,30 @@ impl App {
                             "Показать".into(),
                             "Цвет CS2".into(),
                             "Рабочий стол".into(),
+                            "Стрим и сеть".into(),
+                            "Вернуть окна и обои".into(),
+                            "Правила игрового режима".into(),
                             "Выход".into(),
                         ],
                     ) {
                         1 => self.show(),
                         2 => self.act(Game),
                         3 => self.act(Desk),
-                        4 => self.exit(false),
+                        4 => {
+                            let report=gm::report();
+                            message(h,&format!("{}\n{}",self.gaming.status,report),MB_ICONINFORMATION);
+                        }
+                        5=>self.gaming.release(),
+                        6=>{
+                            let flags=self.ui.e.cfg.game_flags;
+                            let items=[(gm::CS,"CS2"),(gm::BATTLEGROUNDS,"PUBG"),(gm::SOTA,"Sota в трей"),(gm::WALL,"Пауза Wallpaper Engine"),(gm::APPS,"ChatGPT в трей Vibra"),(gm::REPORT,"Статистика OBS")];
+                            let labels=items.iter().map(|(flag,name)|format!("{}  {name}",if flags & flag!=0{"✓"}else{"—"})).collect::<Vec<_>>();
+                            let id=popup(h,&labels);
+                            if id>0 && id<=items.len(){
+                                if let Err(err)=self.ui.e.edit(|c|c.game_flags=flags^items[id-1].0){message(h,&err,MB_ICONWARNING);}
+                            }
+                        }
+                        7=>self.exit(false),
                         _ => (),
                     }
                 }
@@ -474,6 +499,7 @@ pub unsafe fn run(tray: bool, test: bool) -> Res<()> {
         pressed: None,
         anim: (Instant::now(), 0., 0.),
         visible: false,
+        gaming: gm::Session::default(),
     };
     app.tray(NIM_ADD);
     let show = !tray || !app.tray;

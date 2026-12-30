@@ -33,6 +33,11 @@ fn is_cs2(name: &[u16]) -> bool {
 
 /// Открывает только снимок имён процессов. Не требует прав на доступ к памяти CS2.
 pub fn playing() -> Result<bool, String> {
+    games().map(|(cs,_)|cs)
+}
+
+pub fn games() -> Result<(bool,bool),String> {
+    let (mut cs,mut pubg)=(false,false);
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snap == INVALID_HANDLE_VALUE {
@@ -50,14 +55,15 @@ pub fn playing() -> Result<bool, String> {
             if ok == 0 {
                 let err = GetLastError();
                 break if err == ERROR_NO_MORE_FILES {
-                    Ok(false)
+                    Ok((cs,pubg))
                 } else {
                     Err(format!("Ошибка чтения списка процессов ({err})"))
                 };
             }
-            if is_cs2(&entry.szExeFile) {
-                break Ok(true);
-            }
+            if is_cs2(&entry.szExeFile) { cs=true; }
+            let t=b"tslgame.exe";
+            if entry.szExeFile[t.len()]==0 && entry.szExeFile.iter().zip(t).all(|(&x,&y)| x<128 && (x as u8).eq_ignore_ascii_case(&y)) { pubg=true; }
+            if cs && pubg {break Ok((true,true));}
             ok = Process32NextW(snap, &mut entry);
         };
         CloseHandle(snap);

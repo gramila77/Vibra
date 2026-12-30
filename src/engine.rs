@@ -32,6 +32,7 @@ pub struct Engine<D: Output = Nvidia> {
     pub others: Vec<String>,
     pub value: Option<u8>,
     pub playing: Option<bool>,
+    pub pubg: bool,
     pub error: String,
     pub until: Option<Instant>,
     last_scan: Option<Instant>,
@@ -62,6 +63,7 @@ impl<D: Output> Engine<D> {
             others: vec![],
             value: None,
             playing: None,
+            pubg: false,
             error: String::new(),
             until: None,
             last_scan: None,
@@ -155,7 +157,9 @@ impl<D: Output> Engine<D> {
         Ok(())
     }
     pub fn tick(&mut self, visible: bool, force: bool) -> Res<()> {
-        self.advance(display::playing()?, visible, force)
+        let (cs,pubg) = display::games()?;
+        self.pubg=pubg;
+        self.advance(cs, visible, force)
     }
     fn advance(&mut self, game: bool, visible: bool, force: bool) -> Res<()> {
         let transition = self.playing != Some(game);
